@@ -1,0 +1,387 @@
+
+//////////////////////////////////////////////////////////////////////////////////
+module MedianFilter(start,clk,reset,med,img_out
+    );
+input start,clk,reset;
+output [7:0] med,img_out;
+wire [7:0] ad1,ad2,load,out2;
+wire [3:0] ada,adb,out1;
+wire [7:0] x1,x2,x3,x4,x5,x6,x7,x8,x9,inp;
+ym1 mem(clk,en,ad1,inp);
+count8 cnt1(ad1,8'b00000000,tc1,en,clk,reset,tc1,'d255);
+pg pg1(start,tc1,en,clk,reset);
+/////////////////////////
+window3X3 m1(clk,reset,~q,q,enb,inp,x1,x2,x3,x4,x5,x6,x7,x8,x9,ada,adb);
+median m2(clk,reset,x1,x2,x3,x4,x5,x6,x7,x8,x9,med);
+
+tff tf(tc2,clk,reset,q);////Mode for window....
+DFF d1(start1,clk,reset,start);
+count4 cnt2(ada,4'b0000,tc2,ena1,clk,reset,tc2,'d14);
+pg pg2(start1|tc2,tc1,ena1,clk,reset);
+//////Start Reading frm the line buffers.....
+assign start2 = tc2 & q;
+count4 cnt3(adb,4'b0000,tc3,enb,clk,reset,tc3,'d14);
+pg pg3(start2|tc3,tc1,enb,clk,reset);
+
+/////Start Point generation for writing median....
+count8 cnt6(out2,8'b00000000,start_write,ena4,clk,reset,start_write,'d36);
+pg pg6(start,start_write,ena4,clk,reset);
+/////Load value computation for restration counter...
+loadcal ldc(clk,reset,start_write,tc5,load);
+/////Restoration Counter........
+count8 cnt4(ad2,load,start_write|tc5,ena3,clk,reset,tc4,'d238);
+count4 cnt5(out1,4'b0000,start_write|tc5,ena3,clk,reset,tc5,'d12);
+pg pg4(start_write,tc4,ena3,clk,reset);
+//////Output RAM...Boundary Pixels are same....
+outmem mem1(clk,en,en,ad2,med,1'b0,8'b00000000,img_out);//img_out is not read
+endmodule
+
+module adsub (sel,c,a,p);
+  input sel;
+  input [7:0] a,c;
+  output [7:0] p;
+ assign p = (sel)?(c-a):(c+a);
+endmodule
+
+module loadcal(clk,reset,start,inc,p1);
+input clk,reset,start,inc; 
+output [7:0] p1;
+wire [7:0] p,p2;
+parameter start_point = 8'b00000001;
+parameter incr = 8'b00010000;
+adsub ad(1'b0,p2,incr,p);
+mux8 mx(p1,start_point,start,p2);
+fdc8 rg(p,clk,start|inc,reset,p1);
+endmodule
+
+module fdc8(a,clk,en,reset,y);
+	 input [7:0] a;
+	 input clk,en,reset;
+	 output [7:0] y;
+fdce1 d1(y[0],clk,en,reset,a[0]);
+fdce1 d2(y[1],clk,en,reset,a[1]);
+fdce1 d3(y[2],clk,en,reset,a[2]);
+fdce1 d4(y[3],clk,en,reset,a[3]);
+fdce1 d5(y[4],clk,en,reset,a[4]);
+fdce1 d6(y[5],clk,en,reset,a[5]);
+fdce1 d7(y[6],clk,en,reset,a[6]);
+fdce1 d8(y[7],clk,en,reset,a[7]);
+endmodule
+
+module reg8(y,clk,reset,a);
+    input [7:0] a;
+    output [7:0] y;
+    input clk,reset;
+ 
+DFF d1(y[0],clk,reset,a[0]);
+DFF d2(y[1],clk,reset,a[1]);
+DFF d3(y[2],clk,reset,a[2]);
+DFF d4(y[3],clk,reset,a[3]);
+DFF d5(y[4],clk,reset,a[4]);
+DFF d6(y[5],clk,reset,a[5]);
+DFF d7(y[6],clk,reset,a[6]);
+DFF d8(y[7],clk,reset,a[7]);
+endmodule
+
+module DFF(q,clk,reset,d);
+    input d,clk,reset;
+    output reg q;
+//initial begin q=0; end
+always @ (posedge (clk)) begin
+ if (reset)
+  q <= 0;
+ else  
+ q<= d ;
+end
+endmodule
+
+module ym1(clk,enb,adb,outb);
+input clk,enb;
+input[7:0] adb;
+output reg [7:0] outb;
+reg [7:0] mem [0:255];
+initial begin $readmemh("input_hex.txt", mem);end
+always@(posedge clk)
+if(enb)begin
+outb = mem[adb];
+end
+endmodule
+
+module count8(out,data,load,en,clk,reset,tc,lmt);
+output [7:0] out;
+output reg tc;
+input [7:0] data,lmt;
+input load, en, clk,reset;
+reg [7:0] out;
+//parameter reset=0;
+
+initial begin out=8'b00000000; tc =0;end
+always @(posedge clk)
+if (reset) begin
+  out <= 8'b00000000 ;
+end else if (load) begin
+  out <= data;
+end else if (en)
+  out <= out + 8'b00000001;
+else out <= out;
+always @(posedge clk)
+if (out ==lmt)
+tc=1;
+else tc=0;
+endmodule
+
+module count4(out,data,load,en,clk,reset,tc,lmt);
+output [3:0] out;
+output reg tc;
+input [3:0] data,lmt;
+input load, en, clk,reset;
+reg [3:0] out;
+//parameter reset=0;
+
+initial begin out=4'b00000000; tc =0;end
+always @(posedge clk)
+if (reset) begin
+  out <= 4'b0000 ;
+end else if (load) begin
+  out <= data;
+end else if (en)
+  out <= out + 4'b0001;
+else out <= out;
+always @(posedge clk)
+if (out ==lmt)
+tc=1;
+else tc=0;
+endmodule
+
+module pg(start,tc,q,clk,reset);
+	 input start,tc,clk,reset;
+	 output  q;
+	 
+	 wire t1,t2;
+	 parameter vdd=1'b1;
+	 parameter gnd=1'b0;
+    Mux M1(t2,vdd,start,q);
+	 Mux M2(q,gnd,tc,t1);
+	 DFF d2(t2,clk,reset,t1);
+//    assign  s1 = (start|tc);
+endmodule
+
+module outmem(clk,ena,wea,ada,ina,enb,adb,outb);
+
+input clk,ena,wea,enb;
+input[7:0] ada,adb;
+input[7:0] ina;
+output reg [7:0] outb;
+reg [7:0] outa;
+reg [7:0] mem [0:255];
+//initial begin $readmemh("x_elements.txt", mem);end
+always@(posedge clk)
+if(ena&wea)begin
+mem[ada]=ina;
+end
+
+always@(posedge clk)
+if(enb)begin
+outb = mem[adb];
+end
+endmodule
+
+module window3X3(clk,reset,ena1,ena2,enb,inp,x1,x2,x3,x4,x5,x6,x7,x8,x9,ada,adb
+    );
+input clk,reset,ena1,ena2,enb;
+input [7:0] inp;
+output [7:0] x1,x2,x3,x4,x5,x6,x7,x8,x9;
+input [3:0] ada,adb;
+wire [7:0] t1,t2,a1,a2,b1,b2;
+Dmux8 mx1(a1,a2,ena2,inp);
+line_buffer mem1(clk,ena1,ena1,ada,a1,enb,adb,b1);
+line_buffer mem2(clk,ena2,ena2,ada,a2,enb,adb,b2);
+
+mux8 mx2(b1,b2,ena2,t1);
+mux8 mx3(b2,b1,ena2,t2);
+
+reg8 f1(x1,clk,reset,t1);
+reg8 f2(x2,clk,reset,x1);
+reg8 f3(x3,clk,reset,x2);
+
+reg8 f4(x4,clk,reset,t2);
+reg8 f5(x5,clk,reset,x4);
+reg8 f6(x6,clk,reset,x5);
+
+reg8 f7(x7,clk,reset,inp);
+reg8 f8(x8,clk,reset,x7);
+reg8 f9(x9,clk,reset,x8);
+
+endmodule
+
+module Dmux8(A,B,S,Y);
+
+    output [7:0] A,B;
+    input [7:0] Y;
+    input S;
+
+Dmux m1(A[0],B[0],S,Y[0]);
+Dmux m2(A[1],B[1],S,Y[1]);
+Dmux m3(A[2],B[2],S,Y[2]);
+Dmux m4(A[3],B[3],S,Y[3]);
+Dmux m5(A[4],B[4],S,Y[4]);
+Dmux m6(A[5],B[5],S,Y[5]);
+Dmux m7(A[6],B[6],S,Y[6]);
+Dmux m8(A[7],B[7],S,Y[7]);
+endmodule
+
+module median(clk,reset,x1,x2,x3,x4,x5,x6,x7,x8,x9,med
+    );
+input [7:0] x1,x2,x3,x4,x5,x6,x7,x8,x9;
+output [7:0] med;
+input clk,reset;
+wire [7:0] t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11,t12,t13,t14,t15,t16,t17,t18;
+wire [7:0] p1,p2,p3,p4,p5,p6,p7,p8,p9;
+wire [7:0] l1,l2,l3,o1,o2,o3,k1,k2,k3,k4,k5,k6,k7,k8;
+
+BN m1(x1,x2,t1,t2);
+BN m2(x4,x5,t3,t4);
+BN m3(x7,x8,t5,t6);
+
+BN m4(t2,x3,t7,t8);
+BN m5(t4,x6,t9,t10);
+BN m6(t6,x9,t11,t12);
+
+BN m7(t1,t7,t13,t14);
+BN m8(t3,t9,t15,t16);
+BN m9(t5,t11,t17,t18);
+
+reg8 f1(p1,clk,reset,t13);
+reg8 f2(p2,clk,reset,t14);
+reg8 f3(p3,clk,reset,t8);
+reg8 f4(p4,clk,reset,t15);
+reg8 f5(p5,clk,reset,t16);
+reg8 f6(p6,clk,reset,t10);
+reg8 f7(p7,clk,reset,t17);
+reg8 f8(p8,clk,reset,t18);
+reg8 f9(p9,clk,reset,t12);
+
+BN m10(p1,p4,,k1);
+BN m11(p2,p5,k2,k3);
+BN m12(p6,p9,k4,);
+
+BN m13(k1,p7,k5,);
+BN m14(k3,p8,k6,);
+BN m15(p3,k4,k7,);
+
+BN m16(k2,k6,,k8);
+
+reg8 f10(l1,clk,reset,k5);
+reg8 f11(l2,clk,reset,k8);
+reg8 f12(l3,clk,reset,k7);
+
+BN m17(l1,l2,o1,o2);
+BN m18(o2,l3,o3,);
+BN m19(o1,o3,,med);
+endmodule
+
+module BN(A,B,max,min
+    );
+input [7:0] A,B;
+output [7:0] max,min;
+wire LT1,GT1,EQ1;
+comp8 m1(A,B,LT1,GT1,EQ1);
+mux8 mx1(A,B,LT1,max);
+mux8 mx2(B,A,LT1,min);
+endmodule
+
+module mux8(A,B,S,Y);
+
+    input [7:0] A,B;
+    output [7:0] Y;
+    input S;
+
+assign Y = (S)? B : A;
+endmodule
+
+module tff(t,clk,reset,q);
+input t,clk,reset;
+output reg q;
+initial begin q=1'b0; end
+always@(posedge clk)
+if(reset)
+q<=0;
+else if(t) 
+q<=~q;
+else q<=q;
+
+endmodule
+
+module Mux(A,B,S,Y);
+
+    input  A,B;
+    output  Y;
+    input S;
+ 
+
+assign Y = (S)? B : A;
+endmodule
+
+module comp8(A1,B1,LT1,GT1,EQ1);
+    input [7:0] A1,B1;
+   
+    output reg LT1,GT1,EQ1;
+	 always @ (A1,B1)
+	 begin
+	 if (A1>B1)
+	 begin
+	 LT1 <= 0; GT1 <= 1; EQ1 <= 0;
+	 end
+	 else if (A1<B1)
+	 begin
+	 LT1 <= 1; GT1 <= 0; EQ1 <= 0;
+	 end
+	 else
+	 begin
+	 LT1 <= 0; GT1 <= 0; EQ1 <= 1;
+	 end
+	 end
+
+
+endmodule
+
+module Dmux(A,B,S,Y);
+input Y,S;
+output A,B;
+assign A=Y&~S;
+assign B=Y&S;
+endmodule
+
+module line_buffer(clk,ena,wea,ada,ina,enb,adb,outb);
+
+input clk,ena,wea,enb;
+input[3:0] ada,adb;
+input[7:0] ina;
+output reg [7:0] outb;
+reg [7:0] outa;
+reg [7:0] mem [0:15];
+//initial begin $readmemh("x_elements.txt", mem);end
+always@(posedge clk)
+if(ena&wea)begin
+mem[ada]=ina;
+end
+
+always@(posedge clk)
+if(enb)begin
+outb = mem[adb];
+end
+endmodule
+
+module fdce1(q,clk,ce,reset,d);
+    input d,clk,ce,reset;
+    output reg q;
+initial begin q=0; end
+always @ (negedge (clk)) begin
+if (reset)
+  q <= 1'b0;
+ else if (ce)
+  q <= d;
+ else 
+ q<= q ;
+end
+endmodule

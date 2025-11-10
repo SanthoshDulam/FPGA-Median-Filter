@@ -1,0 +1,59 @@
+`timescale 1ns / 1ps
+
+////////////////////////////////////////////////////////////////////////////////
+// Company: 
+// Engineer:
+//
+// Create Date:   14:24:18 07/27/2020
+// Design Name:   MedianFilter
+// Module Name:   D:/xilinx_simulation/blog4/medfilter_tb.v
+// Project Name:  blog4
+// Target Device:  
+// Tool versions:  
+// Description: 
+//
+// Verilog Test Fixture created by ISE for module: MedianFilter
+//
+// Dependencies:
+// 
+// Revision:
+// Revision 0.01 - File Created
+// Additional Comments:
+// 
+////////////////////////////////////////////////////////////////////////////////
+
+module medfilter_tb;
+
+	// Inputs
+	reg start;
+	reg clk;
+	reg reset;
+
+	// Outputs
+	wire [7:0] med;
+
+	// Instantiate the Unit Under Test (UUT)
+	MedianFilter uut (
+		.start(start), 
+		.clk(clk), 
+		.reset(reset), 
+		.med(med)
+	);
+always #5 clk =~clk;
+	initial begin
+		// Initialize Inputs
+		start = 0;
+		clk = 0;
+		reset = 0;
+
+		// Wait 100 ns for global reset to finish
+		#100;
+        start = 1;
+		  #10;
+		  start = 0;
+		// Add stimulus here
+
+	end
+      
+endmodule
+
